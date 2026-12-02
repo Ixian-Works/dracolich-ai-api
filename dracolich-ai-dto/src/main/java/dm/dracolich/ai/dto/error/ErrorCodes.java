@@ -14,7 +14,8 @@ public enum ErrorCodes implements ErrorCode {
     DMD029("DMD029", "MTG Library API unavailable"),
     DMD037("DMD037", "The assistant declined this request"),
     DMD038("DMD038", "The assistant is rate limited. Try again shortly"),
-    DMD039("DMD039", "The assistant is overloaded. Try again shortly");
+    DMD039("DMD039", "The assistant is overloaded. Try again shortly"),
+    DMD054("DMD054", "Sign in to use the assistant");
 
     private final String code;
     private final String message;

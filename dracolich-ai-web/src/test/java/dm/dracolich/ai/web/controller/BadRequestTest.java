@@ -1,6 +1,7 @@
 package dm.dracolich.ai.web.controller;
 
 import dm.dracolich.ai.core.service.AgentService;
+import dm.dracolich.ai.core.service.SessionAccess;
 import dm.dracolich.forge.controller.ControllerAdvice;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -13,7 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class BadRequestTest {
 
     private final AgentService service = mock(AgentService.class);
-    private final WebTestClient client = WebTestClient.bindToController(new SessionController(service))
+    private final WebTestClient client = WebTestClient.bindToController(new SessionController(service, mock(SessionAccess.class)))
             .controllerAdvice(new ControllerAdvice())
             .build();
 
@@ -31,7 +32,7 @@ class BadRequestTest {
 
     @Test
     void aPageThatIsNotANumberIs400WithDmd043() {
-        client.get().uri("/agent/session?user_id=u&page=first")
+        client.get().uri("/agent/session?page=first")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.errors[0].error").isEqualTo("DMD043");

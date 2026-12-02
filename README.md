@@ -17,9 +17,12 @@ mvn clean install -s ~/.m2/settings-personal.xml
 
 ## Running
 
-The service is deployed to the `dracolich-dev` cluster and reached through
-`https://dev.dracolich.app/dracolich/ai/api/v0/`. It is **internal infrastructure**: the frontend
-never calls it directly, only `dracolich-mtg-deck-builder-api` does.
+The service is **internal infrastructure**: it has no public address. Only
+`dracolich-mtg-deck-builder-api` calls it, inside the cluster, and the frontend never does.
+
+**Every request needs a signed-in player's access token,** in `Authorization: Bearer …`. deck-builder
+forwards the one it was called with. Without a valid one the answer is 401 with `DMD054`. Only the
+management port and the API documentation need none.
 
 Running it locally is expected when developing a feature or chasing a bug here. Create an
 uncommitted `dracolich-ai-web/src/main/resources/application-local.yml` (gitignored — never commit
@@ -40,6 +43,7 @@ Swagger UI: `http://<host>/dracolich/ai/api/v0/swagger-ui.html`.
 | `ANTHROPIC_MODEL` | _(required)_ | Model id. No default: each environment names its model |
 | `ANTHROPIC_MAX_TOKENS` | `8192` | Ceiling for one response. Thinking counts toward it |
 | `ANTHROPIC_EFFORT` | `low` | How much the model thinks and writes: `low`, `medium`, `high`, `xhigh` or `max` |
+| `DRACOLICH_JWT_PUBLIC_KEY` | _(required)_ | user-api's public key as a resource, such as `file:/etc/dracolich/keys/ec-public.pem`. The service doesn't start without it |
 | `DRACOLICH_MTG_LIBRARY_API_BASE_URL` | `http://localhost:8080/dracolich/mtg-library/api/v0` | MTG Library API base URL |
 | `CORS_ALLOWED_ORIGINS` | _(empty)_ | Allowed CORS origins |
 | `SPRING_PROFILES_ACTIVE` | `dev` | Profile name only — no profile-specific config file exists |
@@ -53,7 +57,7 @@ Base path: `/dracolich/ai/api/v0/`
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/agent/session` | Create a BUILD or ANALYSIS session |
-| `GET` | `/agent/session?user_id=&page=0&size=20` | List sessions by user (paginated) |
+| `GET` | `/agent/session?page=0&size=20` | List the caller's own sessions (paginated) |
 | `GET` | `/agent/session/{id}` | Get session state (deck, suggestions, token totals) |
 | `DELETE` | `/agent/session/{id}` | Delete a session (204 No Content) |
 
@@ -173,10 +177,10 @@ Token usage is tracked at two levels:
 
 ## Session Management
 
-- **`user_id`** is optional — sessions without a user ID are anonymous
-- Anonymous sessions are **auto-deleted after 24 hours** via MongoDB TTL index
-- Authenticated sessions persist until explicitly deleted
-- List endpoint requires `user_id` (returns empty without it to prevent full table scans)
+- A session belongs to the player whose token created it. A `user_id` in the body is ignored
+- Reading, chatting in or deleting a session that isn't the caller's is a 404, the same as one that doesn't exist
+- Sessions persist until explicitly deleted
+- Sessions with no user, from before callers were checked, can't be reached any more. A MongoDB TTL index is there to delete them after 24 hours
 
 ## Error Codes
 
@@ -194,6 +198,7 @@ All errors are returned in the standard `DmdResponse` envelope via forge's `Cont
 | DMD037 | 422 | The model declined the request |
 | DMD038 | 429 | Anthropic rate limit reached. Worth retrying shortly |
 | DMD039 | 503 | Anthropic API overloaded. Worth retrying shortly |
+| DMD054 | 401 | No valid player's token |
 
 ## Module Structure
 
@@ -213,7 +218,7 @@ dracolich-ai-api/
 │   └── src/main/java/
 │       └── dm/dracolich/ai/dto/
 │           ├── enums/             # SessionType, MessageRole
-│           ├── error/             # ErrorCodes (DMD023-DMD029, DMD037-DMD039)
+│           ├── error/             # ErrorCodes (DMD023-DMD029, DMD037-DMD039, DMD054)
 │           ├── records/           # ChatRequest, SessionCreateRequest
 │           └── *.java             # SessionDto, ChatMessageDto, CardSuggestionDto
 │

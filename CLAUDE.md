@@ -11,10 +11,8 @@ Requires forge:common (from GitHub Packages, or installed locally).
 mvn clean install -s ~/.m2/settings-personal.xml
 ```
 
-The service is deployed to the `dracolich-dev` cluster and reached through
-`https://dev.dracolich.app/dracolich/ai/api/v0/`. It is internal — only
-`dracolich-mtg-deck-builder-api` calls it, never the frontend. The deployed environment is the usual
-target; for pure code work `mvn clean install` is verification enough.
+The service has no public address. It is internal — only `dracolich-mtg-deck-builder-api` calls it,
+never the frontend. The deployed environment is the usual target; for pure code work `mvn clean install` is verification enough.
 
 Running it locally is expected when developing a feature or chasing a bug here. Create an
 uncommitted `dracolich-ai-web/src/main/resources/application-local.yml` (gitignored — never commit
@@ -37,8 +35,8 @@ on 7980 — override `server.port` if another Dracolich service holds 8080.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST /agent/session` | Create BUILD or ANALYSIS session (optional `user_id`) |
-| `GET /agent/session?user_id=&page=&size=` | List sessions by user (paginated, sorted by created_at DESC) |
+| `POST /agent/session` | Create BUILD or ANALYSIS session, the caller's own |
+| `GET /agent/session?page=&size=` | List the caller's sessions (paginated, sorted by created_at DESC) |
 | `GET /agent/session/{id}` | Get session (deck, suggestions, token totals) |
 | `DELETE /agent/session/{id}` | Delete session (204 No Content) |
 | `POST /agent/chat` | Send message, SSE-streamed response |
@@ -74,6 +72,7 @@ Uses forge's `ControllerAdvice` (registered via `@ComponentScan` on `dm.dracolic
 | DMD037 | The model declined the request (`stop_reason: "refusal"`). HTTP 422 |
 | DMD038 | Anthropic rate limit reached. HTTP 429 |
 | DMD039 | Anthropic API overloaded (status 529). HTTP 503 |
+| DMD054 | No valid player's token. HTTP 401 |
 
 All service methods use `switchIfEmpty(Mono.error(notFound(...)))` for 404s. Tools wrapped in try-catch — return descriptive error strings on failure instead of crashing.
 
@@ -81,11 +80,13 @@ Input validation: `@Valid` on controllers, `@NotNull`/`@NotBlank` on `SessionCre
 
 ## Session Management
 
-- `userId` field on sessions — optional, null for anonymous users
-- `GET /agent/session?user_id=&page=&size=` — paginated list, returns empty without user_id
-- `DELETE /agent/session/{id}` — validates session exists, returns 204
+- **Every caller is a signed-in player.** `JwtAuthenticationWebFilter` reads the token and
+  `PlayerRequiredFilter` refuses everyone else with 401, a new endpoint included. What stays open is
+  listed in that filter: the management port shares the application's filters, so `/actuator/` has to be.
+- **Controllers ask `SessionAccess` before they touch a session.** Someone else's is the same 404 as a
+  missing one. `AgentServiceImpl` does no checks of its own
+- `userId` on a session is the caller's, whatever the body says
 - MongoDB indexes: `idx_user_id` for list queries, `idx_ttl_anonymous_sessions` (partial TTL, 24h expiry for sessions without userId)
-- Ownership check on delete deferred to Phase 3 (requires auth)
 
 ## Token Budget
 
@@ -118,14 +119,12 @@ Required fix: explicit `swagger-annotations:2.2.41` (non-jakarta) dependency to 
 
 ## Deferred Items — launch blockers
 
-Dracolich is aimed at being a public product, so the first three below are launch blockers, not
-acceptable debt. They are currently mitigated only by the service being cluster-internal, behind
+Dracolich is aimed at being a public product, so the first one below is a launch blocker, not
+acceptable debt. It is currently mitigated only by the service being cluster-internal, behind
 deck-builder.
 
 | Item | Priority | Notes |
 |------|----------|-------|
-| Authentication (Spring Security + JWT) | CRITICAL | No auth on any endpoint. forge's `JwtAuthenticationWebFilter` + `EcPublicKeyJwtValidator` is the ready-made path — see how deck-builder wires it. |
-| Ownership check on DELETE | CRITICAL | Anyone who can reach the service can delete any session by ID |
 | Rate limiting on `/agent/chat` | HIGH | One caller can burn the Anthropic quota. Plan: Spring Cloud Gateway |
 | Test coverage | MEDIUM | 0% — test deps declared but no tests written |
 | `application-prod.yml` | MEDIUM | Deferred to the Helm/ArgoCD phase |

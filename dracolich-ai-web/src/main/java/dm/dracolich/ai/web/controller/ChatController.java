@@ -1,6 +1,7 @@
 package dm.dracolich.ai.web.controller;
 
 import dm.dracolich.ai.core.service.AgentService;
+import dm.dracolich.ai.core.service.SessionAccess;
 import dm.dracolich.ai.dto.ChatMessageDto;
 import dm.dracolich.ai.dto.records.ChatRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +23,7 @@ import reactor.core.publisher.Flux;
 public class ChatController {
 
     private final AgentService agentService;
+    private final SessionAccess access;
 
     @Operation(summary = "Send a message", description = "Sends a message to the AI agent and streams the response via SSE")
     @ApiResponses(value = {
@@ -30,7 +32,8 @@ public class ChatController {
     })
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> chat(@Valid @RequestBody ChatRequest request) {
-        return agentService.chat(request.sessionId(), request.message());
+        return access.requireOwn(request.sessionId())
+                .thenMany(Flux.defer(() -> agentService.chat(request.sessionId(), request.message())));
     }
 
     @Operation(summary = "Get chat history", description = "Returns all messages for a session")
@@ -40,6 +43,7 @@ public class ChatController {
     })
     @GetMapping(path = "/history/{sessionId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public Flux<ChatMessageDto> getChatHistory(@PathVariable String sessionId) {
-        return agentService.getChatHistory(sessionId);
+        return access.requireOwn(sessionId)
+                .thenMany(Flux.defer(() -> agentService.getChatHistory(sessionId)));
     }
 }
