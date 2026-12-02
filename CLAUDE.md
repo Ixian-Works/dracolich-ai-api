@@ -72,7 +72,7 @@ Uses forge's `ControllerAdvice` (registered via `@ComponentScan` on `dm.dracolic
 | DMD037 | The model declined the request (`stop_reason: "refusal"`). HTTP 422 |
 | DMD038 | Anthropic rate limit reached. HTTP 429 |
 | DMD039 | Anthropic API overloaded (status 529). HTTP 503 |
-| DMD054 | No valid player's token. HTTP 401 |
+| DMD054 | No player's token. HTTP 401. An expired or bad one gets forge's own 401, with no code |
 
 All service methods use `switchIfEmpty(Mono.error(notFound(...)))` for 404s. Tools wrapped in try-catch — return descriptive error strings on failure instead of crashing.
 

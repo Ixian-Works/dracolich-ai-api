@@ -21,8 +21,8 @@ The service is **internal infrastructure**: it has no public address. Only
 `dracolich-mtg-deck-builder-api` calls it, inside the cluster, and the frontend never does.
 
 **Every request needs a signed-in player's access token,** in `Authorization: Bearer …`. deck-builder
-forwards the one it was called with. Without a valid one the answer is 401 with `DMD054`. Only the
-management port and the API documentation need none.
+forwards the one it was called with. Without one the answer is 401 with `DMD054`. An expired or bad one
+gets forge's own 401, which carries no code. Only the management port and the API documentation need none.
 
 Running it locally is expected when developing a feature or chasing a bug here. Create an
 uncommitted `dracolich-ai-web/src/main/resources/application-local.yml` (gitignored — never commit
@@ -198,7 +198,7 @@ All errors are returned in the standard `DmdResponse` envelope via forge's `Cont
 | DMD037 | 422 | The model declined the request |
 | DMD038 | 429 | Anthropic rate limit reached. Worth retrying shortly |
 | DMD039 | 503 | Anthropic API overloaded. Worth retrying shortly |
-| DMD054 | 401 | No valid player's token |
+| DMD054 | 401 | No player's token. An expired or bad one gets forge's own 401, with no code |
 
 ## Module Structure
 
