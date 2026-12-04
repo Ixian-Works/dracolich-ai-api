@@ -37,6 +37,10 @@ spring.ai:
 
 # MTG Library API base URL (Phase 1 service) — Java code uses dracolich.* prefix
 dracolich:
+  jwt:
+    # user-api's public key, as a resource (file:/... or classpath:...). No default on purpose: the
+    # service doesn't start without one, so it can't run with nothing to check callers against.
+    public-key: ${DRACOLICH_JWT_PUBLIC_KEY}
   mtg-library:
     api:
       base-url: ${DRACOLICH_MTG_LIBRARY_API_BASE_URL:http://localhost:8080/dracolich/mtg-library/api/v0}

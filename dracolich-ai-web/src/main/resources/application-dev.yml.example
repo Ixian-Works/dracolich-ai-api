@@ -19,6 +19,9 @@ cors:
   allowed-origins: http://localhost:3000,http://localhost:5173
 
 dracolich:
+  jwt:
+    # The same file user-api and deck-builder use. Never commit a key.
+    public-key: file:/path/to/ec-public.pem
   mtg-library:
     api:
       base-url: http://localhost:8080/dracolich/mtg-library/api/v0

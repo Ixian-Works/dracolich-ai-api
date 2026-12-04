@@ -1,6 +1,7 @@
 package dm.dracolich.ai.web.controller;
 
 import dm.dracolich.ai.core.service.AgentService;
+import dm.dracolich.ai.core.service.SessionAccess;
 import dm.dracolich.ai.dto.SessionDto;
 import dm.dracolich.ai.dto.records.SessionCreateRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +24,7 @@ import reactor.core.publisher.Mono;
 public class SessionController {
 
     private final AgentService agentService;
+    private final SessionAccess access;
 
     @Operation(summary = "Create a new session", description = "Creates a BUILD or ANALYSIS deck building session")
     @ApiResponses(value = {
@@ -31,20 +33,22 @@ public class SessionController {
     })
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<SessionDto> createSession(@Valid @RequestBody SessionCreateRequest request) {
-        return agentService.createSession(request);
+        return access.callerId()
+                // The session is the caller's, whatever user_id the body names.
+                .flatMap(caller -> agentService.createSession(new SessionCreateRequest(caller,
+                        request.sessionType(), request.format(), request.commanderName(), request.deckList())));
     }
 
-    @Operation(summary = "List sessions by user", description = "Returns paginated sessions for a given user ID. Returns empty if no user_id provided.")
+    @Operation(summary = "List the caller's sessions", description = "Returns the signed-in player's own sessions, newest first")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Sessions listed",
                     content = @Content(schema = @Schema(implementation = SessionDto.class)))
     })
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public Flux<SessionDto> listSessions(
-            @RequestParam(name = "user_id", required = false) String userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return agentService.listSessions(userId, page, size);
+        return access.callerId().flatMapMany(caller -> agentService.listSessions(caller, page, size));
     }
 
     @Operation(summary = "Get session state", description = "Returns session with deck list and metadata")
@@ -54,7 +58,7 @@ public class SessionController {
     })
     @GetMapping(path = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<SessionDto> getSession(@PathVariable String id) {
-        return agentService.getSession(id);
+        return access.requireOwn(id).then(Mono.defer(() -> agentService.getSession(id)));
     }
 
     @Operation(summary = "Delete a session", description = "Permanently deletes a session and its chat history")
@@ -63,6 +67,6 @@ public class SessionController {
     })
     @DeleteMapping(path = "/{id}")
     public Mono<Void> deleteSession(@PathVariable String id) {
-        return agentService.deleteSession(id);
+        return access.requireOwn(id).then(Mono.defer(() -> agentService.deleteSession(id)));
     }
 }
